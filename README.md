@@ -2,6 +2,10 @@
 
 **Run the original iTunes Magnetosphere visualizer on Linux.** Play music in any app and watch it drive the particles, gravity and camera from iTunes 12.6.5.
 
+![Ferrosphere running Magnetosphere in mode 18, with pink particle trails around two dark spheres against a red and teal nebula](docs/ferrosphere.png)
+
+*Try the scene above with `./run --demo --mode 18`.*
+
 Ferrosphere is a small Rust compatibility shim for x86-64 Linux. It captures your audio output through PipeWire, reads track information and cover art over MPRIS, and opens an SDL3 window for the original OpenGL renderer. No macOS installation, VM, Wine, Darling or Rosemary is needed.
 
 The repository contains only the host. On first launch, Ferrosphere downloads Apple's Intel iTunes installer (about 301 MiB), verifies it and extracts a single 1.52 MiB component. That component runs as native code in the Ferrosphere process. You can also [use a local copy](#the-apple-component).

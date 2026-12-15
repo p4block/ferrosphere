@@ -8,7 +8,7 @@ keywords = ["itunes", "magnetosphere", "visualizer", "pipewire", "linux"]
 license = "WTFPL"
 rust-version = "1.92"
 publish = false
-include = ["src/**/*.rs", "tests/pipewire.conf", "build.rs", "run", "README.md", "LICENSE", "Cargo.toml", "Cargo.lock", "docs/*.md"]
+include = ["src/**/*.rs", "tests/pipewire.conf", "build.rs", "run", "README.md", "LICENSE", "Cargo.toml", "Cargo.lock", "docs/*.md", "docs/ferrosphere.png"]
 
 [dependencies]
 anyhow = "1"
