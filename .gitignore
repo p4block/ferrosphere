@@ -1,0 +1,14 @@
+/target/
+/.work/
+/analysis-ghidra/
+/.cache/
+/preview/
+*.dmg
+*.pkg
+*.msi
+*.exe
+VisualizerService
+/dist/
+/frame.png
+/clouds*.png
+/demo.mp4

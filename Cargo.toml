@@ -1,0 +1,31 @@
+[package]
+name = "ferrosphere"
+version = "0.1.0"
+edition = "2024"
+description = "Run the original iTunes Magnetosphere visualizer on Linux with PipeWire and MPRIS"
+repository = "https://github.com/p4block/ferrosphere"
+keywords = ["itunes", "magnetosphere", "visualizer", "pipewire", "linux"]
+license = "WTFPL"
+rust-version = "1.92"
+publish = false
+include = ["src/**/*.rs", "tests/pipewire.conf", "build.rs", "run", "README.md", "LICENSE", "Cargo.toml", "Cargo.lock", "docs/*.md"]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.5", features = ["derive"] }
+gio = "0.22"
+glib = "0.22"
+pango = "0.22"
+cairo = { version = "0.22", package = "cairo-rs" }
+image = { version = "0.25", default-features = false, features = ["png","jpeg","webp"] }
+gl = "0.14"
+glam = "0.30"
+libc = "0.2"
+pipewire = { version = "0.10", features = ["v0_3_65"] }
+png = "0.18"
+rtrb = "0.3"
+sha2 = "0.10"
+
+[build-dependencies]
+bindgen = "0.72"
+pkg-config = "0.3"

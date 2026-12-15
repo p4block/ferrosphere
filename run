@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+project=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+binary="$project/target/release/ferrosphere"
+if [ ! -x "$binary" ] || [ -n "$(find "$project/src" "$project/build.rs" "$project/Cargo.toml" "$project/Cargo.lock" -newer "$binary" -print -quit)" ]; then
+    cargo build --manifest-path "$project/Cargo.toml" --locked --release --target-dir "$project/target"
+fi
+# A checkout with a local cache can also run without an XDG cache.
+if [ -z "${FERROSPHERE_CACHE_DIR:-}" ] && [ -f "$project/.cache/ferrosphere/12.6.5/VisualizerService" ]; then
+    export FERROSPHERE_CACHE_DIR="$project/.cache/ferrosphere"
+fi
+exec "$binary" "$@"
