@@ -9,6 +9,7 @@ mod mpris;
 mod overlay;
 #[cfg(test)]
 mod smoke;
+mod timing;
 
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
@@ -17,6 +18,7 @@ use mpris::{Playback, Track};
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use timing::{FrameClock, FrameRate};
 
 #[derive(Parser)]
 #[command(
@@ -34,9 +36,9 @@ struct Opt {
     /// Initial height
     #[arg(long, default_value_t = 720, value_parser = clap::value_parser!(i32).range(96..=8192))]
     height: i32,
-    /// Frame rate limit and offline timebase
-    #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u32).range(15..=120))]
-    fps: u32,
+    /// Set an FPS cap or use "display" to follow the monitor's refresh rate
+    #[arg(long, default_value = "60", value_name = "RATE")]
+    fps: FrameRate,
     /// Start in a particular Magnetosphere mode (1–20)
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=20))]
     mode: u32,
@@ -163,8 +165,9 @@ fn probe(opts: &Opt) -> Result<()> {
     let mut data = apple::RenderData::default();
     let mut playback = None;
     let mut level = 0;
-    for frame in 0..150 {
-        audio.next(frame, 50, &mut data)?;
+    for _ in 0..150 {
+        // The PipeWire monitor drains its own queue, with no file samples.
+        audio.next(0..0, &mut data)?;
         level = level.max(peak(&data));
         if let Some(update) = watcher.as_ref().and_then(mpris::Watcher::poll) {
             playback = update;
@@ -211,11 +214,18 @@ fn run(opts: Opt, service: &assets::Service) -> Result<()> {
     let limit = opts
         .frames
         .or_else(|| (opts.headless || opts.screenshot.is_some()).then_some(180));
-    let interval = Duration::from_secs_f64(1. / f64::from(opts.fps));
     let watcher = watch(&opts)?;
     let mut audio = audio::Audio::new(opts.target, opts.demo, opts.pcm.as_deref(), opts.gain)?;
     let mut display =
         display::Display::new(opts.width, opts.height, opts.headless, opts.fullscreen)?;
+    let refresh = if opts.headless {
+        None
+    } else {
+        display.refresh_rate()
+    };
+    let hz = opts.fps.target(refresh);
+    let mut clock = FrameClock::new(hz);
+    let mut interval = clock.interval();
     let (mut width, mut height) = display.size()?;
     ensure!(width > 0 && height > 0, "invalid drawable dimensions");
     let mut engine = apple::Engine::new(service, width, height, opts.seed)?;
@@ -233,10 +243,13 @@ fn run(opts: Opt, service: &assets::Service) -> Result<()> {
     let mut last_signal = None;
     let mut max_peak = 0;
     let start = Instant::now();
+    let live_offset = interval.as_secs_f64();
     let mut deadline = start;
     let mut stdout = std::io::stdout().lock();
     if !opts.headless {
-        eprintln!("Ferrosphere · ? for controls · F11 for fullscreen · Esc to quit");
+        eprintln!(
+            "Ferrosphere · {hz:.3} FPS target · ? for controls · F11 for fullscreen · Esc to quit"
+        );
     }
 
     'render: loop {
@@ -244,6 +257,16 @@ fn run(opts: Opt, service: &assets::Service) -> Result<()> {
             match action {
                 Action::Quit => break 'render,
                 Action::Fullscreen => display.toggle_fullscreen()?,
+                Action::DisplayChanged => {
+                    if !opts.headless {
+                        let hz = opts.fps.target(display.refresh_rate());
+                        if clock.set_rate(hz) {
+                            interval = clock.interval();
+                            deadline = Instant::now();
+                            eprintln!("Display changed · {hz:.3} FPS target");
+                        }
+                    }
+                }
                 Action::Native(key) => engine.key(key),
                 Action::Help => overlay.toggle_help(),
                 Action::Info => overlay.toggle_info(time),
@@ -259,7 +282,8 @@ fn run(opts: Opt, service: &assets::Service) -> Result<()> {
             (width, height) = size;
             engine.reshape(width, height);
         }
-        if !audio.next(frame, opts.fps, &mut data)? {
+        let (source_time, samples) = clock.tick();
+        if !audio.next(samples, &mut data)? {
             break;
         }
         let level = peak(&data);
@@ -285,9 +309,9 @@ fn run(opts: Opt, service: &assets::Service) -> Result<()> {
         }
         engine.playback(playing, track);
         time = if live {
-            start.elapsed().as_secs_f64() + interval.as_secs_f64()
+            start.elapsed().as_secs_f64() + live_offset
         } else {
-            (frame + 1) as f64 / f64::from(opts.fps)
+            source_time
         };
         let position = playback
             .as_ref()

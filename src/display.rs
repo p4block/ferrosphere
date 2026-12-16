@@ -38,6 +38,7 @@ pub struct Display {
 pub enum Action {
     Quit,
     Fullscreen,
+    DisplayChanged,
     Help,
     Info,
     Stats,
@@ -118,6 +119,22 @@ impl Display {
         Ok((width, height))
     }
 
+    pub fn refresh_rate(&self) -> Option<f64> {
+        let mode = unsafe {
+            let display = SDL_GetDisplayForWindow(self.window);
+            if display == 0 {
+                return None;
+            }
+            SDL_GetCurrentDisplayMode(display).as_ref()?
+        };
+        let hz = if mode.refresh_rate_numerator > 0 && mode.refresh_rate_denominator > 0 {
+            f64::from(mode.refresh_rate_numerator) / f64::from(mode.refresh_rate_denominator)
+        } else {
+            f64::from(mode.refresh_rate)
+        };
+        (hz.is_finite() && hz > 0.).then_some(hz)
+    }
+
     pub fn minimized(&self) -> bool {
         unsafe { SDL_GetWindowFlags(self.window) & u64::from(VIZ_MINIMIZED) != 0 }
     }
@@ -141,6 +158,14 @@ impl Display {
                 let event = event.assume_init_ref();
                 match event.type_ {
                     SDL_EVENT_QUIT | SDL_EVENT_WINDOW_CLOSE_REQUESTED => return Some(Action::Quit),
+                    SDL_EVENT_WINDOW_SHOWN
+                    | SDL_EVENT_WINDOW_DISPLAY_CHANGED
+                    | SDL_EVENT_WINDOW_ENTER_FULLSCREEN
+                    | SDL_EVENT_WINDOW_LEAVE_FULLSCREEN
+                    | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED
+                    | SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED => {
+                        return Some(Action::DisplayChanged);
+                    }
                     SDL_EVENT_KEY_DOWN => {
                         let key = event.key.key;
                         if event.key.repeat

@@ -34,7 +34,16 @@ You also need an x86-64 CPU with SSE4.1, a desktop OpenGL 3.3 core driver and a 
 | `./run --player firefox` | Use Firefox metadata while still listening to the whole output |
 | `./run --target NAME` | Monitor a specific output by PipeWire `node.name` or `object.serial` |
 | `./run --demo` | Use a built-in test rhythm without playing sound or connecting to PipeWire or D-Bus |
+| `./run --stats` | Show the measured frame rate with the default 60 FPS cap |
+| `./run --fps 144` | Raise the frame rate cap to 144 FPS |
+| `./run --fps display` | Follow the current monitor's refresh rate |
 | `./run --help` | List all options |
+
+## Frame rate
+
+Windowed and fullscreen playback default to **60 FPS**. This keeps Magnetosphere's original pacing on high-refresh monitors. Above about 78.43 FPS, [some effects speed up](docs/engine.md#frame-timing). Press `F` to see the measured frame rate.
+
+Use `--fps` with a number to set a different cap, or `--fps display` to follow the monitor as you move the window or change display modes. The display setting falls back to 60 FPS if SDL cannot report a refresh rate.
 
 ## Controls
 
@@ -87,7 +96,7 @@ ffmpeg -v error -i song.flac -f f32le -ac 2 -ar 44100 - |
     ./run --pcm - --headless --frames 240 --title "Example" --screenshot frame.png
 ```
 
-`--pcm` accepts little-endian interleaved stereo float32 at 44,100 Hz. File and demo rendering use a fixed sample clock and `--fps`, which defaults to 60. Live capture follows real time. Headless output defaults to 180 frames unless `--frames` is specified. The screenshot is taken on the final requested frame.
+`--pcm` accepts little-endian interleaved stereo float32 at 44,100 Hz. Headless file and demo rendering run as fast as possible. `--fps` sets the output timebase, which defaults to 60 FPS regardless of your monitor. Live capture follows real time. Headless output defaults to 180 frames unless `--frames` is specified. The screenshot is taken on the final requested frame.
 
 To encode ten seconds of silent video from the demo signal, use the same size and frame rate on both sides of the pipe.
 

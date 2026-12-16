@@ -3,6 +3,7 @@ mod capture;
 use crate::apple::RenderData;
 use anyhow::{Context, Result, ensure};
 use std::io::{BufReader, Read};
+use std::ops::Range;
 use std::path::Path;
 use std::time::Instant;
 
@@ -78,9 +79,8 @@ impl Audio {
 
     /// The demo and PCM file modes are sample-clocked, so offline renders
     /// produce the same frames independently of GPU speed.
-    pub fn next(&mut self, frame: u64, fps: u32, dst: &mut RenderData) -> Result<bool> {
-        let start = frame * u64::from(RATE) / u64::from(fps);
-        let end = (frame + 1) * u64::from(RATE) / u64::from(fps);
+    pub fn next(&mut self, samples: Range<u64>, dst: &mut RenderData) -> Result<bool> {
+        let Range { start, end } = samples;
         match &mut self.source {
             Source::Monitor(monitor) => {
                 if monitor.read(&mut self.window) {

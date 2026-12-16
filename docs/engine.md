@@ -64,6 +64,14 @@ Two details made a large difference during development.
 * **The missing initializer.** Calling the factory directly skips the work the Mac loader normally does before startup. Particle loops advance a pointer by a global stride. It was still zero at the first launch. The second entry in `__mod_init_func` computes a shift of 12 from 2,096 and sets the stride to `1 << 12`, or 4,096 bytes. Calling just that initializer lets the loops reach the next particle and leaves the Cocoa and Classic startup routines alone.
 * **Four jobs, one thread.** Apple submits four particle jobs using `dispatch_apply`. The caller expects all four to finish before it resumes. The small `apply` function in [platform.rs](../src/apple/platform.rs) reads the callback from the Apple block and invokes it once for each index on the render thread. The engine still does the particle math.
 
+## Frame timing
+
+The host asks SDL for the [display containing the window](https://wiki.libsdl.org/SDL3/SDL_GetDisplayForWindow) and its [current mode](https://wiki.libsdl.org/SDL3/SDL_GetCurrentDisplayMode). It uses the [refresh rate fraction](https://wiki.libsdl.org/SDL3/SDL_DisplayMode) when available. SDL handles VSync and the host limits the rate with a monotonic timer. For file and demo input, [FrameClock](../src/timing.rs) tracks elapsed time and sample boundaries across rate changes. PipeWire capture uses real elapsed time.
+
+Magnetosphere draws on each call. Its `Visualizer::UpdateTimesAndFrameRates` routine at `0x50bd4` calculates a simulation step of `clamp(40 × elapsed_seconds, 0.51, 1.49)`. At a steady 60 FPS this gives about 0.667. The step reaches its lower bound at `40 / 0.51 ≈ 78.43` FPS. At 120 FPS, effects proportional to that step advance 1.53 times as far per second as at 60 FPS. At 240 FPS the ratio is 3.06. Other effects use elapsed time or count updates directly.
+
+The host leaves the native step intact and caps playback at 60 FPS by default. An experiment supplying smaller steps at 240 FPS caused particle trails to bunch together in some modes. Use `--fps display` or a higher numeric cap to render more native frames without interpolation.
+
 ## Audio
 
 PipeWire captures the output monitor as interleaved stereo float32 at 44,100 Hz. The capture callback writes to a bounded queue. Drawing consumes the latest 512 samples per channel. If input stops, the host clears the window after 125 ms.
@@ -124,20 +132,23 @@ cargo test --locked graph_receives_audio -- --ignored
 cargo test --locked --release renders_magnetosphere -- --ignored
 ```
 
-The 12 default tests run without an Apple component or a desktop music player. The two integration tests require local resources and run only when requested.
+The 16 default tests run without an Apple component or a desktop music player. The two integration tests require local resources and run only when requested.
 
 | Tests | What would break the test |
 | --- | --- |
 | [Component verification](../src/assets.rs) (1) | Accepting a file of the right size with the wrong digest |
 | [Audio conversion](../src/audio/mod.rs) (3) | Crosstalk, wrong scaling, an incorrect silence byte, DC leakage, a misplaced Nyquist bin or mishandling NaN and clipping. A cosine at bin 9 with amplitude 0.05 must produce exactly 153 in spectrum byte 8 |
 | [Buffer handling](../src/audio/capture.rs) (1) | Reading padding as samples, ignoring a starting offset or dropping frames at a buffer wrap |
+| [Frame timing](../src/timing.rs) (4) | Losing the default 60 FPS cap, rejecting explicit rates, consuming the wrong samples or jumping in time when switching displays |
 | [MPRIS](../src/mpris.rs) (3) | Selecting the wrong player name, overriding a supplied cover with a YouTube fallback or failing to read properties from a GDBus peer over pipes |
 | [Artwork](../src/overlay/art.rs) and [labels](../src/overlay/labels.rs) (4) | Fetching remote art by default, decoding a PNG incorrectly, losing long Unicode titles or distorting wide, portrait or square covers |
 | [`graph_receives_audio`](../src/audio/capture.rs) (opt-in) | Swapping channels, shifting peaks away from bins 5 and 11 or changing their levels outside the expected range after a 44.1 → 48 → 44.1 kHz round trip |
-| [`renders_magnetosphere`](../src/smoke.rs) (opt-in) | A GL error, missing bright or dark pixels, or a difference in the final uncovered RGB frame after compositing the overlay on earlier frames |
+| [`renders_magnetosphere`](../src/smoke.rs) (opt-in) | A GL error, an invisible overlay, leaked graphics state, missing bright or dark pixels, or a repeated demo frame at 240 FPS |
 
 The PipeWire test uses [a private graph](../tests/pipewire.conf) with a virtual output and separate left and right tones. It requires Unix sockets and PipeWire modules. No physical audio device is used.
 
-The renderer test only reads a verified local service. Set `FERROSPHERE_TEST_SERVICE` to its path if it is outside the standard cache, including when using the launcher's checkout-local cache. It plays the same 180-frame demo twice with a resize, pause and track change. The second pass draws the overlay for the first 179 frames. The last frames must match byte for byte. It then exercises native keys and 20 mode advances, checking for GL errors. This catches glitches like a texture binding left behind by the overlay. It cannot establish pixel parity with iTunes on a Mac. On a headless Mesa system, `EGL_PLATFORM=surfaceless` can help select a suitable driver.
+The renderer test only reads a verified local service. Set `FERROSPHERE_TEST_SERVICE` to its path if it is outside the standard cache, including when using the launcher's checkout-local cache. On a headless Mesa system, `EGL_PLATFORM=surfaceless` can help select a suitable driver.
+
+The test plays 180 frames at 60 FPS with a resize, pause and track change. It checks that the overlay draws visible pixels and restores the GL bindings, viewport, blending and pixel unpack settings on each frame. Comparing state within a single frame avoids relying on two runs of the native simulation taking the same random branches. It then exercises native keys and 20 mode advances. Finally, it renders 60 frames at a 240 FPS timebase with the overlay disabled and compares adjacent RGB frames. This tests that the engine produces fresh images. It cannot establish pixel parity with iTunes on a Mac.
 
 For a live check, play music and run `./run --probe` followed by `./run --info`. A missing MPRIS player affects the title display only.

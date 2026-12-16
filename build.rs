@@ -11,6 +11,7 @@ fn main() {
            VIZ_FULLSCREEN = SDL_WINDOW_FULLSCREEN, VIZ_HIDDEN = SDL_WINDOW_HIDDEN,
            VIZ_MINIMIZED = SDL_WINDOW_MINIMIZED, VIZ_HIDPI = SDL_WINDOW_HIGH_PIXEL_DENSITY };")
         .allowlist_var("VIZ_.*")
+        .allowlist_function("SDL_(GetDisplayForWindow|GetCurrentDisplayMode)")
         .allowlist_function("SDL_(SetHint|Init|Quit|GetError|CreateWindow|DestroyWindow|GetWindowSizeInPixels|GetWindowFlags|SetWindowFullscreen|SetWindowTitle|PollEvent|PushEvent|HideCursor|ShowCursor|DisableScreenSaver|GL_.*)")
         .allowlist_var("SDL_(INIT_VIDEO|WINDOW_.*|HINT_.*|EVENT_.*|GL_.*)")
         .allowlist_var("SDLK_.*")
