@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: monthly
+    # Keep one batch open, even when a previous month's tests have failed.
+    open-pull-requests-limit: 1
+    versioning-strategy: lockfile-only
+    allow:
+      - dependency-type: all
+    groups:
+      rust-dependencies:
+        patterns: ["*"]

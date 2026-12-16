@@ -111,6 +111,10 @@ A worker queries the session bus every 500 ms. MPRIS supplies playback state, po
 
 ## Testing
 
+GitHub Actions builds the release binary with Rust 1.92 and runs the host and virtual PipeWire tests on Linux. The renderer test stays local because it requires a copy of the Apple component.
+
+Dependabot checks direct and transitive Cargo dependencies monthly. It groups updates that fit the existing version requirements into one pull request and keeps at most one version update open. A separate workflow squash-merges a Dependabot PR only when CI passes for its current commit and the only change is to `Cargo.lock`. Changes to the version requirements in `Cargo.toml` need manual review.
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings

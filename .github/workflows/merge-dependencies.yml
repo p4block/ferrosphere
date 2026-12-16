@@ -1,0 +1,51 @@
+name: Merge Cargo updates
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: ["dependabot/cargo/**"]
+    types: [completed]
+
+# Keep write access out of the build. This workflow never checks out PR code.
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Squash the tested Dependabot lockfile update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          pr=$(gh api --method GET "$repo/pulls" -f state=open -f base=main \
+            -f "head=$GITHUB_REPOSITORY_OWNER:$BRANCH" |
+            jq -r --arg sha "$TESTED_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .[] | select(.user.login == "dependabot[bot]" and .draft == false
+                and .head.repo.full_name == $repo and .head.sha == $sha) | .number')
+          if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
+            echo "No current Dependabot PR for the tested commit."
+            exit 0
+          fi
+
+          files=$(gh api "$repo/pulls/$pr/files" --jq '.[] | [.status, .filename] | join(":")')
+          if [[ "$files" != "modified:Cargo.lock" ]]; then
+            echo "Changes outside the lockfile need manual review."
+            exit 0
+          fi
+
+          # GitHub rejects the merge if the PR changed after the tests ran.
+          gh api --method PUT "$repo/pulls/$pr/merge" \
+            -f sha="$TESTED_SHA" -f merge_method=squash | jq -e '.merged == true'
