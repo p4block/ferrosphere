@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Linux build and tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: "1.92.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libclang-dev pkg-config libsdl3-dev libpipewire-0.3-dev \
+            libpipewire-0.3-modules libspa-0.2-modules libglib2.0-dev \
+            libpango1.0-dev libcairo2-dev fonts-dejavu-core
+      - name: Build with the minimum supported Rust version
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo build --release --locked
+      - name: Test the host and virtual PipeWire graph
+        run: |
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/pipewire"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          # The renderer test needs a locally supplied copy of Apple's service.
+          cargo test --release --locked -- --include-ignored --skip smoke::renders_magnetosphere
